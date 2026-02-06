@@ -1,6 +1,6 @@
 import { app, BrowserWindow, ipcMain, shell } from 'electron';
 import * as path from 'path';
-import { exec } from 'child_process';
+import { spawn } from 'child_process';
 
 function createWindow() {
   const mainWindow = new BrowserWindow({
@@ -25,7 +25,6 @@ function createWindow() {
     mainWindow.loadFile(path.join(__dirname, '../../index.html'));
   }
 
-  // Open external links in the default browser
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     shell.openExternal(url);
     return { action: 'deny' };
@@ -40,16 +39,22 @@ app.on('window-all-closed', () => {
   }
 });
 
-// IPC Handler for executing commands with full system access
+// IPC Handler for streaming command execution
 ipcMain.on('execute-command', (event, command) => {
   console.log(`Executing: ${command}`);
   
-  // Increase maxBuffer to 10MB for large outputs
-  exec(command, { maxBuffer: 1024 * 1024 * 10 }, (error, stdout, stderr) => {
-    event.reply('command-result', {
-      stdout: stdout.trim(),
-      stderr: stderr.trim(),
-      error: error ? error.message : null
-    });
+  // Use spawn for streaming
+  const child = spawn('cmd.exe', ['/c', command]);
+
+  child.stdout.on('data', (data) => {
+    event.reply('command-stdout', data.toString());
+  });
+
+  child.stderr.on('data', (data) => {
+    event.reply('command-stderr', data.toString());
+  });
+
+  child.on('close', (code) => {
+    event.reply('command-close', code);
   });
 });
