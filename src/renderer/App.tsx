@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Terminal, Send, History, Settings, Files, User, Sparkles, AlertCircle, Copy, Check } from 'lucide-react';
+import { Terminal, Send, History, Settings, Files, User, Sparkles, AlertCircle, Copy, Check, ChevronRight, Command, Cpu } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
@@ -10,12 +10,14 @@ const { ipcRenderer } = window.require('electron');
 interface Message {
   role: 'user' | 'assistant' | 'system';
   content: string;
+  timestamp: Date;
 }
 
 const App: React.FC = () => {
   const [input, setInput] = useState('');
   const [messages, setMessages] = useState<Message[]>([]);
   const [isProcessing, setIsProcessing] = useState(false);
+  const [sidebarOpen, setSidebarOpen] = useState(true);
   const scrollRef = useRef<HTMLDivElement>(null);
   const currentMessageRef = useRef<string>('');
 
@@ -24,13 +26,17 @@ const App: React.FC = () => {
     if (!input.trim() || isProcessing) return;
 
     const userMessage = input;
-    setMessages(prev => [...prev, { role: 'user', content: userMessage }]);
+    setMessages(prev => [...prev, { role: 'user', content: userMessage, timestamp: new Date() }]);
     setInput('');
     setIsProcessing(true);
     currentMessageRef.current = '';
 
-    // Execute the command via Gemini CLI
-    ipcRenderer.send('execute-command', `gemini "${userMessage.replace(/"/g, '\\"')}"`);
+    // Execute via Gemini CLI - if it doesn't start with a known command, prepend gemini
+    const finalCmd = userMessage.startsWith('gemini') || userMessage.startsWith('dir') || userMessage.startsWith('ls') 
+      ? userMessage 
+      : `gemini "${userMessage.replace(/"/g, '\\"')}"`;
+      
+    ipcRenderer.send('execute-command', finalCmd);
   };
 
   useEffect(() => {
@@ -41,13 +47,9 @@ const App: React.FC = () => {
         if (lastMessage && lastMessage.role === 'assistant') {
           return [...prev.slice(0, -1), { ...lastMessage, content: currentMessageRef.current }];
         } else {
-          return [...prev, { role: 'assistant', content: currentMessageRef.current }];
+          return [...prev, { role: 'assistant', content: currentMessageRef.current, timestamp: new Date() }];
         }
       });
-    };
-
-    const handleStderr = (_event: any, chunk: string) => {
-      setMessages(prev => [...prev, { role: 'system', content: chunk }]);
     };
 
     const handleClose = (_event: any, _code: number) => {
@@ -55,12 +57,10 @@ const App: React.FC = () => {
     };
 
     ipcRenderer.on('command-stdout', handleStdout);
-    ipcRenderer.on('command-stderr', handleStderr);
     ipcRenderer.on('command-close', handleClose);
 
     return () => {
       ipcRenderer.removeAllListeners('command-stdout');
-      ipcRenderer.removeAllListeners('command-stderr');
       ipcRenderer.removeAllListeners('command-close');
     };
   }, []);
@@ -72,153 +72,221 @@ const App: React.FC = () => {
   }, [messages, isProcessing]);
 
   return (
-    <div className="flex h-screen bg-background text-zinc-300 font-sans selection:bg-accent/30">
+    <div className="flex h-screen bg-[#050505] text-zinc-300 font-sans selection:bg-blue-500/30 overflow-hidden">
       {/* Sidebar */}
-      <div className="w-16 flex flex-col items-center py-6 bg-sidebar border-r border-white/5">
-        <div className="mb-10 text-accent drop-shadow-[0_0_8px_rgba(59,130,246,0.5)]">
-          <Sparkles size={28} />
+      <div className={`${sidebarOpen ? 'w-64' : 'w-0'} transition-all duration-300 border-r border-white/5 bg-[#080808] flex flex-col overflow-hidden`}>
+        <div className="p-6 border-b border-white/5 flex items-center gap-3">
+          <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-blue-600 to-indigo-700 flex items-center justify-center shadow-lg shadow-blue-900/20">
+            <Cpu size={18} className="text-white" />
+          </div>
+          <span className="font-bold text-white tracking-tight">AETHER</span>
         </div>
-        <div className="flex flex-col gap-8 flex-1">
-          <div className="p-2 rounded-xl bg-accent/10 text-accent cursor-pointer border border-accent/20 transition-all shadow-lg shadow-accent/5" title="Terminal"><Terminal size={20} /></div>
-          <div className="p-2 rounded-xl hover:bg-white/5 hover:text-white cursor-pointer transition-all" title="History"><History size={20} /></div>
-          <div className="p-2 rounded-xl hover:bg-white/5 hover:text-white cursor-pointer transition-all" title="Files"><Files size={20} /></div>
+        <div className="flex-1 overflow-y-auto p-4 space-y-2">
+          <div className="text-[10px] font-bold text-zinc-600 uppercase tracking-widest px-2 mb-4">Navigation</div>
+          <button className="w-full flex items-center gap-3 px-3 py-2 rounded-lg bg-white/5 text-white text-sm transition-all border border-white/5">
+            <Terminal size={16} className="text-blue-400" /> Terminal Session
+          </button>
+          <button className="w-full flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-white/5 text-zinc-400 hover:text-white text-sm transition-all group">
+            <History size={16} className="group-hover:text-blue-400 transition-colors" /> History
+          </button>
+          <button className="w-full flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-white/5 text-zinc-400 hover:text-white text-sm transition-all group">
+            <Files size={16} className="group-hover:text-blue-400 transition-colors" /> File Explorer
+          </button>
+          
+          <div className="pt-6 text-[10px] font-bold text-zinc-600 uppercase tracking-widest px-2 mb-4">Recent Projects</div>
+          <div className="px-3 py-1 text-xs text-zinc-500 hover:text-zinc-300 cursor-pointer flex items-center gap-2">
+            <ChevronRight size={12} /> Gemini-CLI-GUI
+          </div>
+          <div className="px-3 py-1 text-xs text-zinc-500 hover:text-zinc-300 cursor-pointer flex items-center gap-2">
+            <ChevronRight size={12} /> Aether-App
+          </div>
         </div>
-        <div className="flex flex-col gap-6">
-          <div className="p-2 rounded-xl hover:bg-white/5 hover:text-white cursor-pointer transition-all" title="Settings"><Settings size={20} /></div>
-          <div className="p-2 rounded-xl hover:bg-white/5 hover:text-white cursor-pointer transition-all" title="Profile"><User size={20} /></div>
+        <div className="p-4 border-t border-white/5 space-y-1">
+          <button className="w-full flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-white/5 text-zinc-400 hover:text-white text-sm transition-all group">
+            <Settings size={16} /> Settings
+          </button>
+          <button className="w-full flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-white/5 text-zinc-400 hover:text-white text-sm transition-all group">
+            <User size={16} /> User Profile
+          </button>
         </div>
       </div>
 
-      {/* Main Content */}
-      <div className="flex-1 flex flex-col min-w-0 bg-[#080808]">
-        {/* Header */}
-        <div className="h-14 border-b border-white/5 flex items-center px-8 justify-between flex-shrink-0 backdrop-blur-md bg-background/50 sticky top-0 z-10">
-          <h1 className="text-xs font-bold tracking-[0.2em] flex items-center gap-3 text-zinc-400">
-            <span className="relative flex h-2 w-2">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-accent opacity-75"></span>
-              <span className="relative inline-flex rounded-full h-2 w-2 bg-accent"></span>
-            </span>
-            AETHER SESSION
-          </h1>
+      {/* Main Content Area */}
+      <div className="flex-1 flex flex-col min-w-0 relative">
+        {/* Top Header */}
+        <header className="h-14 border-b border-white/5 flex items-center px-6 justify-between bg-[#050505]/80 backdrop-blur-xl z-20">
           <div className="flex items-center gap-4">
-             <div className="text-[10px] text-zinc-500 font-mono bg-white/5 px-3 py-1 rounded-full border border-white/5">C:\Users\pariz</div>
+            <button 
+              onClick={() => setSidebarOpen(!sidebarOpen)}
+              className="p-1.5 hover:bg-white/5 rounded-md text-zinc-500 transition-colors"
+            >
+              <ChevronRight size={18} className={`${sidebarOpen ? 'rotate-180' : ''} transition-transform`} />
+            </button>
+            <div className="h-4 w-[1px] bg-white/10" />
+            <div className="flex items-center gap-2 text-xs font-medium">
+              <span className="text-zinc-500">Workspace</span>
+              <ChevronRight size={12} className="text-zinc-700" />
+              <span className="text-zinc-200">Session #01</span>
+            </div>
           </div>
-        </div>
+          <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2 px-3 py-1 rounded-full bg-blue-500/10 border border-blue-500/20">
+              <div className="w-1.5 h-1.5 rounded-full bg-blue-500 animate-pulse" />
+              <span className="text-[10px] font-bold text-blue-400 uppercase tracking-tighter">Gemini-CLI Connected</span>
+            </div>
+          </div>
+        </header>
 
-        {/* Chat Area */}
-        <div ref={scrollRef} className="flex-1 overflow-y-auto px-8 pt-8 space-y-8 scroll-smooth pb-12">
+        {/* Chat / Content */}
+        <div 
+          ref={scrollRef} 
+          className="flex-1 overflow-y-auto px-6 py-8 space-y-8 scrollbar-hide"
+        >
           {messages.length === 0 ? (
-            <div className="h-full flex flex-col items-center justify-center text-zinc-600 space-y-6">
-              <div className="relative">
-                <Sparkles size={64} className="text-zinc-800 animate-pulse" />
-                <div className="absolute -top-2 -right-2 bg-accent/20 p-1 rounded-full border border-accent/30">
-                  <Terminal size={12} className="text-accent" />
-                </div>
+            <div className="h-full flex flex-col items-center justify-center text-center">
+              <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-zinc-800 to-zinc-900 flex items-center justify-center mb-6 shadow-2xl border border-white/5">
+                <Sparkles size={32} className="text-zinc-400" />
               </div>
-              <div className="text-center space-y-2">
-                <p className="text-sm font-semibold text-zinc-400 tracking-wide uppercase">Initiate Connection</p>
-                <p className="text-xs text-zinc-500 italic max-w-xs">Ask anything, run system commands, or manage your project with Gemini CLI.</p>
+              <h2 className="text-xl font-bold text-white mb-2 tracking-tight">How can I help you today?</h2>
+              <p className="text-sm text-zinc-500 max-w-sm leading-relaxed">
+                Run commands, analyze files, or chat with Gemini directly from your system.
+              </p>
+              <div className="mt-8 grid grid-cols-2 gap-3 max-w-md w-full">
+                {['gemini "list files"', 'gemini "explain src/main.ts"', 'dir', 'npm test'].map(cmd => (
+                  <button 
+                    key={cmd}
+                    onClick={() => setInput(cmd)}
+                    className="p-3 rounded-xl bg-white/2 border border-white/5 text-[11px] text-zinc-400 hover:bg-white/5 hover:border-white/10 hover:text-zinc-200 transition-all text-left font-mono"
+                  >
+                    {cmd}
+                  </button>
+                ))}
               </div>
             </div>
           ) : (
-            messages.map((m, i) => (
-              <div key={i} className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'} animate-in fade-in slide-in-from-bottom-2 duration-300`}>
-                <div className={`max-w-[90%] rounded-2xl overflow-hidden shadow-2xl ${
-                  m.role === 'user' 
-                    ? 'bg-accent/5 border border-accent/20 text-accent-300' 
-                    : m.role === 'system'
-                    ? 'bg-red-950/20 border border-red-900/30 text-red-400'
-                    : 'bg-zinc-900/40 border border-white/5 text-zinc-300'
-                }`}>
-                  <div className={`px-4 py-2 text-[9px] uppercase tracking-widest font-bold flex items-center justify-between border-b ${
-                    m.role === 'user' ? 'border-accent/10 bg-accent/5' : 'border-white/5 bg-white/2'
-                  }`}>
-                    <span>{m.role === 'user' ? 'User Instruction' : m.role === 'system' ? 'System Warning' : 'Aether Response'}</span>
-                    {m.role === 'assistant' && <div className="flex gap-2"><div className="w-1.5 h-1.5 rounded-full bg-zinc-700" /></div>}
-                  </div>
-                  <div className="p-5">
-                    <ReactMarkdown 
-                      remarkPlugins={[remarkGfm]}
-                      className="prose prose-invert prose-sm max-w-none prose-pre:bg-transparent prose-pre:p-0"
-                      components={{
-                        code({node, inline, className, children, ...props}: any) {
-                          const match = /language-(\w+)/.exec(className || '')
-                          return !inline && match ? (
-                            <div className="relative group my-4 rounded-xl overflow-hidden border border-white/10 shadow-lg">
-                              <div className="bg-zinc-800/50 px-4 py-2 text-[10px] text-zinc-400 flex justify-between items-center border-b border-white/5 uppercase tracking-tighter">
-                                {match[1]}
-                                <button className="hover:text-accent transition-colors"><Copy size={12}/></button>
-                              </div>
-                              <SyntaxHighlighter
-                                children={String(children).replace(/\n$/, '')}
-                                style={vscDarkPlus}
-                                language={match[1]}
-                                PreTag="div"
-                                customStyle={{ margin: 0, padding: '1.25rem', fontSize: '0.8rem', background: 'transparent' }}
-                                {...props}
-                              />
-                            </div>
-                          ) : (
-                            <code className="bg-white/10 px-1.5 py-0.5 rounded text-accent-300 text-xs font-mono" {...props}>
-                              {children}
-                            </code>
-                          )
-                        },
-                        p: ({children}) => <p className="mb-4 last:mb-0 leading-relaxed">{children}</p>,
-                        ul: ({children}) => <ul className="mb-4 list-disc list-inside space-y-1 text-zinc-400">{children}</ul>,
-                        li: ({children}) => <li className="text-zinc-300 ml-2">{children}</li>,
-                      }}
-                    >
-                      {m.content}
-                    </ReactMarkdown>
+            <div className="max-w-4xl mx-auto w-full space-y-10">
+              {messages.map((m, i) => (
+                <div key={i} className="group animate-in fade-in slide-in-from-bottom-2 duration-500">
+                  <div className="flex items-start gap-4">
+                    <div className={`w-8 h-8 rounded-lg flex-shrink-0 flex items-center justify-center border shadow-sm ${
+                      m.role === 'user' 
+                        ? 'bg-zinc-800 border-zinc-700 text-zinc-300' 
+                        : 'bg-blue-600 border-blue-500 text-white'
+                    }`}>
+                      {m.role === 'user' ? <User size={14} /> : <Cpu size={14} />}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-3 mb-1.5">
+                        <span className="text-xs font-bold text-white uppercase tracking-tight">
+                          {m.role === 'user' ? 'You' : 'Aether'}
+                        </span>
+                        <span className="text-[10px] text-zinc-600">
+                          {m.timestamp.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                        </span>
+                      </div>
+                      <div className={`text-sm leading-relaxed text-zinc-300 ${m.role === 'user' ? 'font-mono' : ''}`}>
+                        <ReactMarkdown 
+                          remarkPlugins={[remarkGfm]}
+                          className="prose prose-invert prose-sm max-w-none prose-pre:bg-transparent prose-pre:p-0"
+                          components={{
+                            code({node, inline, className, children, ...props}: any) {
+                              const match = /language-(\w+)/.exec(className || '')
+                              return !inline && match ? (
+                                <div className="relative my-6 rounded-xl overflow-hidden border border-white/5 shadow-2xl bg-[#0d0d0d]">
+                                  <div className="px-4 py-2 flex items-center justify-between bg-white/2 border-b border-white/5">
+                                    <span className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest">{match[1]}</span>
+                                    <button className="text-zinc-500 hover:text-white transition-colors"><Copy size={12} /></button>
+                                  </div>
+                                  <SyntaxHighlighter
+                                    children={String(children).replace(/\n$/, '')}
+                                    style={vscDarkPlus}
+                                    language={match[1]}
+                                    PreTag="div"
+                                    customStyle={{ margin: 0, padding: '1.25rem', fontSize: '0.85rem', background: 'transparent' }}
+                                    {...props}
+                                  />
+                                </div>
+                              ) : (
+                                <code className="bg-white/10 px-1.5 py-0.5 rounded text-blue-400 text-xs font-mono" {...props}>
+                                  {children}
+                                </code>
+                              )
+                            }
+                          }}
+                        >
+                          {m.content}
+                        </ReactMarkdown>
+                      </div>
+                    </div>
                   </div>
                 </div>
-              </div>
-            ))
-          )}
-          {isProcessing && !currentMessageRef.current && (
-            <div className="flex justify-start">
-              <div className="bg-zinc-900/40 border border-white/5 rounded-2xl p-6 flex items-center gap-4 shadow-xl">
-                <div className="flex gap-1.5">
-                  <div className="w-2 h-2 bg-accent rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
-                  <div className="w-2 h-2 bg-accent rounded-full animate-bounce" style={{ animationDelay: '200ms' }} />
-                  <div className="w-2 h-2 bg-accent rounded-full animate-bounce" style={{ animationDelay: '400ms' }} />
+              ))}
+              {isProcessing && (
+                <div className="flex items-center gap-4 animate-pulse">
+                  <div className="w-8 h-8 rounded-lg bg-blue-600/20 border border-blue-500/30 flex items-center justify-center">
+                    <Cpu size={14} className="text-blue-500" />
+                  </div>
+                  <div className="flex gap-1">
+                    <div className="w-1 h-1 bg-blue-500 rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
+                    <div className="w-1 h-1 bg-blue-500 rounded-full animate-bounce" style={{ animationDelay: '200ms' }} />
+                    <div className="w-1 h-1 bg-blue-500 rounded-full animate-bounce" style={{ animationDelay: '400ms' }} />
+                  </div>
                 </div>
-                <span className="text-xs font-bold text-zinc-500 uppercase tracking-widest animate-pulse">Computing Response...</span>
-              </div>
+              )}
             </div>
           )}
         </div>
 
-        {/* Input Area */}
-        <div className="p-8 flex-shrink-0 bg-gradient-to-t from-background via-background to-transparent">
-          <form onSubmit={handleSubmit} className="relative group max-w-5xl mx-auto">
-            <div className="absolute -inset-1 bg-accent/20 rounded-2xl blur opacity-0 group-focus-within:opacity-100 transition duration-500"></div>
-            <input
-              type="text"
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              disabled={isProcessing}
-              placeholder={isProcessing ? "Aether is processing command..." : "Ask Aether anything or run system commands..."}
-              className="relative w-full bg-zinc-900/80 backdrop-blur-xl border border-white/10 rounded-2xl py-5 pl-6 pr-16 text-sm focus:outline-none focus:border-accent/50 focus:ring-1 focus:ring-accent/20 transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-2xl text-white placeholder:text-zinc-600"
-            />
-            <button 
-              type="submit"
-              disabled={isProcessing || !input.trim()}
-              className="absolute right-4 top-1/2 -translate-y-1/2 p-2.5 bg-accent text-white rounded-xl transition-all hover:scale-105 active:scale-95 disabled:bg-zinc-800 disabled:text-zinc-600 disabled:scale-100 shadow-lg shadow-accent/20"
-            >
-              <Send size={20} />
-            </button>
-          </form>
-          <div className="mt-4 flex justify-between items-center text-[10px] text-zinc-600 font-bold uppercase tracking-[0.2em] px-2 max-w-5xl mx-auto">
-            <div className="flex gap-6">
-              <span className="flex items-center gap-2 text-zinc-500"><Terminal size={10} className="text-accent" /> Bridge Active</span>
-              <span className="flex items-center gap-2 text-zinc-500"><AlertCircle size={10} className="text-accent" /> System Access</span>
+        {/* Floating Input Area */}
+        <div className="p-6 max-w-4xl mx-auto w-full relative z-30">
+          <form 
+            onSubmit={handleSubmit}
+            className="relative bg-[#0d0d0d] border border-white/10 rounded-2xl shadow-2xl focus-within:border-blue-500/50 transition-all duration-300"
+          >
+            <div className="flex items-center px-4 py-3 gap-3">
+              <Command size={18} className="text-zinc-600" />
+              <input 
+                type="text"
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                disabled={isProcessing}
+                placeholder="Message Aether or run command..."
+                className="flex-1 bg-transparent border-none outline-none text-sm text-white placeholder:text-zinc-600 py-1"
+              />
+              <button 
+                type="submit"
+                disabled={!input.trim() || isProcessing}
+                className={`p-2 rounded-xl transition-all ${
+                  !input.trim() || isProcessing 
+                    ? 'text-zinc-700' 
+                    : 'text-white bg-blue-600 hover:bg-blue-500 shadow-lg shadow-blue-600/20'
+                }`}
+              >
+                <Send size={18} />
+              </button>
             </div>
-            <span className="bg-white/5 px-2 py-0.5 rounded border border-white/5">Aether v1.1.0</span>
-          </div>
+            <div className="flex items-center px-4 py-2 border-t border-white/5 bg-white/2 rounded-b-2xl justify-between">
+              <div className="flex gap-4">
+                <span className="text-[9px] font-bold text-zinc-600 uppercase tracking-tighter flex items-center gap-1.5 hover:text-zinc-400 cursor-pointer transition-colors">
+                  <Files size={10} /> Attach Files
+                </span>
+                <span className="text-[9px] font-bold text-zinc-600 uppercase tracking-tighter flex items-center gap-1.5 hover:text-zinc-400 cursor-pointer transition-colors">
+                  <Sparkles size={10} /> Model: Gemini-2.0
+                </span>
+              </div>
+              <span className="text-[9px] font-bold text-zinc-700 uppercase tracking-[0.2em]">Aether v1.2.0</span>
+            </div>
+          </form>
         </div>
       </div>
+
+      <style>{`
+        .scrollbar-hide::-webkit-scrollbar { display: none; }
+        .scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
+        @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+        @keyframes slide-in-from-bottom-2 { from { transform: translateY(8px); } to { transform: translateY(0); } }
+        .animate-in { animation: fade-in 0.5s ease-out forwards, slide-in-from-bottom-2 0.5s ease-out forwards; }
+      `}</style>
     </div>
   );
 };
