@@ -1,7 +1,7 @@
 {
-  "name": "aether",
-  "version": "1.0.0",
-  "description": "A modern GUI for Gemini CLI",
+  "name": "gemini-cli-lens",
+  "version": "3.0.0",
+  "description": "Gemini CLI Lens - A modern GUI for Gemini CLI",
   "main": "dist/main/main.js",
   "type": "commonjs",
   "scripts": {
@@ -9,7 +9,7 @@
     "build": "tsc && vite build",
     "main-build": "tsc src/main/main.ts src/main/preload.ts --outDir dist/main --module commonjs --target es6 --esModuleInterop --skipLibCheck",
     "start": "npm run main-build && electron .",
-    "dev:electron": "set NODE_ENV=development && electron ."
+    "dev:electron": "cross-env NODE_ENV=development electron ."
   },
   "keywords": [],
   "author": "",
@@ -17,11 +17,13 @@
   "dependencies": {
     "@tailwindcss/typography": "^0.5.19",
     "lucide-react": "^0.563.0",
+    "node-pty": "^1.1.0",
     "react": "^19.2.4",
     "react-dom": "^19.2.4",
     "react-markdown": "^10.1.0",
     "react-syntax-highlighter": "^16.1.0",
-    "remark-gfm": "^4.0.1"
+    "remark-gfm": "^4.0.1",
+    "strip-ansi": "^6.0.1"
   },
   "devDependencies": {
     "@types/react": "^19.0.8",
@@ -29,6 +31,7 @@
     "@types/react-syntax-highlighter": "^15.5.13",
     "@vitejs/plugin-react": "^4.3.4",
     "autoprefixer": "^10.4.19",
+    "cross-env": "^10.1.0",
     "electron": "^31.0.1",
     "electron-builder": "^24.13.3",
     "postcss": "^8.4.38",

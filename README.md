@@ -1,13 +1,16 @@
-# Aether
+# Gemini CLI Lens
 
-Aether is a modern, high-performance desktop GUI for the Gemini CLI, inspired by the minimalist and powerful interface of Claude Code. It provides a native Windows experience with full system access, allowing you to interact with your local environment through Gemini's intelligence.
+A modern, fast, and beautiful GUI for the Google Gemini CLI.
+
+![Gemini CLI Lens](./public/screenshot.png)
 
 ## Features
 
-- **Terminal-First Design:** A sleek, dark-mode interface optimized for command-line interactions.
-- **Native Windows Integration:** Built with Electron for seamless access to your file system and local tools.
-- **Gemini CLI Power:** Full integration with the Gemini CLI, supporting all its native capabilities.
-- **Fast & Responsive:** Powered by React, Vite, and Tailwind CSS.
+- **Native Speed**: Runs directly on top of `gemini-cli`.
+- **Multimodal**: Drag & drop images and files.
+- **Session Management**: Manage your CLI sessions visually.
+- **Settings**: Toggle Screen Reader, Raw Output, and more.
+- **System Command Support**: Run `git`, `npm`, etc. alongside your AI chats.
 
 ## Getting Started
 
